@@ -1,0 +1,202 @@
+===========================================================
+📘 INSTRUKSI PEMAKAIAN SISTEM MONITOR OTOMATIS UNTUK TEMAN
+===========================================================
+
+File ini berisi petunjuk lengkap agar sistem monitoring otomatis 
+(berbasis Jenkins + Python + Fonnte + Gemini) bisa digunakan oleh teman
+tanpa bentrok dengan sistem milik Fajrikun.
+
+Ada dua file utama:
+1️⃣ Jenkinsfile (pipeline CI/CD di Jenkins)
+2️⃣ monitorTeman.py (script Python pemantau log SSH)
+
+-----------------------------------------------------------
+1️⃣ PENJELASAN UMUM SISTEM
+-----------------------------------------------------------
+
+Sistem ini bertugas untuk:
+- Memantau aktivitas login SSH (berhasil atau gagal)
+- Mengirimkan notifikasi WhatsApp otomatis lewat API Fonnte
+- Melakukan analisis singkat dengan Google Gemini AI
+- Berjalan otomatis melalui Jenkins pipeline
+
+Agar tidak bentrok dengan sistem lain, setiap pengguna harus memiliki:
+- Nama bot sendiri
+- Token Fonnte sendiri
+- API Key Gemini sendiri
+- File dan log file terpisah
+- Lock file unik agar script tidak dijalankan dua kali bersamaan
+
+-----------------------------------------------------------
+2️⃣ PENJELASAN LOCK FILE
+-----------------------------------------------------------
+
+Baris ini terdapat di dalam script Python:
+
+LOCK_FILE = "/tmp/ssh_monitor_teman.lock"
+
+📍 Fungsi:
+- File ini bertugas sebagai "penanda" bahwa monitor sudah aktif.
+- Jika script dijalankan dua kali secara tidak sengaja (misalnya Jenkins
+  menjalankannya ulang saat masih aktif), maka script kedua akan langsung keluar
+  agar tidak terjadi duplikasi proses yang memantau file log yang sama.
+
+📍 Cara kerja:
+- Saat program dimulai, file lock dibuat di /tmp dengan PID proses.
+- Saat program berhenti normal atau dimatikan, file lock akan dihapus otomatis.
+- Jika file sudah ada, script tahu bahwa proses lain sedang berjalan → keluar.
+
+📍 Apa yang harus diubah:
+- Ganti nama lock file agar unik untuk setiap pengguna.
+  Contoh:
+    LOCK_FILE = "/tmp/ssh_monitor_fajri.lock"   ← untuk Fajrikun
+    LOCK_FILE = "/tmp/ssh_monitor_teman.lock"   ← untuk teman
+
+📍 Tujuan:
+- Agar dua orang (misalnya kamu dan temanmu) tidak saling menimpa lock file 
+  saat keduanya menjalankan monitor di server yang sama.
+
+-----------------------------------------------------------
+3️⃣ BAGIAN YANG HARUS DIGANTI DI FILE PYTHON
+-----------------------------------------------------------
+
+File: monitorTeman.py
+
+Ubah bagian berikut sesuai data temanmu:
+
+# >>> GANTI BAGIAN INI <<<
+
+FONNTE_TOKEN = "GANTI_DENGAN_TOKEN_FONNTE_TEMAN"
+FONNTE_TARGETS = ["6281234567890"]
+GEMINI_API_KEY = "GANTI_DENGAN_API_KEY_GEMINI_TEMAN"
+GEMINI_MODEL = "gemini-2.5-flash"
+BOT_NAME = "BotTeman"
+LOCK_FILE = "/tmp/ssh_monitor_teman.lock"
+
+📍 Penjelasan setiap variabel:
+- FONNTE_TOKEN → Token API dari akun Fonnte teman
+- FONNTE_TARGETS → Nomor tujuan WA yang ingin menerima pesan
+- GEMINI_API_KEY → API Key Google Gemini milik teman
+- GEMINI_MODEL → Model AI yang digunakan (default: gemini-2.5-flash)
+- BOT_NAME → Nama yang akan muncul di pesan WhatsApp
+- LOCK_FILE → File kunci unik (agar tidak bentrok dengan bot lain)
+
+-----------------------------------------------------------
+4️⃣ BAGIAN YANG HARUS DIGANTI DI FILE JENKINSFILE
+-----------------------------------------------------------
+
+File: Jenkinsfile
+
+Cari dan ubah bagian berikut sesuai milik teman:
+
+environment {
+    SCRIPT_FILE = "monitorTeman.py"             // nama file Python teman
+    FONNTE_TOKEN = "GANTI_DENGAN_TOKEN_FONNTE_TEMAN"
+    FONNTE_TARGETS = "6281234567890"            // nomor WA tujuan
+    GEMINI_API_KEY = "GANTI_DENGAN_API_KEY_GEMINI_TEMAN"
+    GEMINI_MODEL = "gemini-2.5-flash"
+}
+
+LOG_FILE="$(pwd)/monitorTeman.log"
+PID_FILE="$(pwd)/monitorTeman.pid"
+
+📍 Penjelasan:
+- SCRIPT_FILE → nama file Python teman (tidak boleh sama dengan kamu)
+- LOG_FILE → log hasil eksekusi script Python
+- PID_FILE → menyimpan nomor proses agar bisa dihentikan otomatis
+
+-----------------------------------------------------------
+5️⃣ PENJELASAN MEKANISME NOTIFIKASI
+-----------------------------------------------------------
+
+Ketika script berjalan:
+✅ Mendeteksi baris baru di /var/log/auth.log atau /var/log/secure
+✅ Jika ada login gagal → dikirimkan notifikasi ke WhatsApp
+✅ Jika ada login berhasil → dikirimkan analisis singkat via Gemini
+✅ Pesan yang dikirim akan berformat:
+
+[BotTeman] Host: <nama-server>
+User: <nama-user>
+IP: <alamat-ip>
+Type: <login_success / login_fail>
+Time: <waktu>
+Analisis BotTeman:
+<hasil analisis Gemini atau tanda '-'>
+  
+-----------------------------------------------------------
+6️⃣ CONTOH PENGISIAN LENGKAP
+-----------------------------------------------------------
+
+File: monitorTeman.py
+
+BOT_NAME = "BotReynold"
+LOCK_FILE = "/tmp/ssh_monitor_reynold.lock"
+FONNTE_TOKEN = "d8a3k4i8xxxxxxx"
+FONNTE_TARGETS = ["6289876543210"]
+GEMINI_API_KEY = "AIzaSyXXXyyyyyyyy"
+GEMINI_MODEL = "gemini-2.5-flash"
+
+File: Jenkinsfile
+
+environment {
+    SCRIPT_FILE = "monitorReynold.py"
+    FONNTE_TOKEN = "d8a3k4i8xxxxxxx"
+    FONNTE_TARGETS = "6289876543210"
+    GEMINI_API_KEY = "AIzaSyXXXyyyyyyyy"
+    GEMINI_MODEL = "gemini-2.5-flash"
+}
+
+-----------------------------------------------------------
+7️⃣ TIPS KEAMANAN
+-----------------------------------------------------------
+
+✅ Jangan pernah commit file yang berisi token / API key ke repo publik.
+✅ Simpan token dan API key di Jenkins Credentials jika memungkinkan.
+✅ Gunakan lock file yang unik untuk setiap bot.
+✅ Gunakan nama log dan PID file yang berbeda antar user.
+
+-----------------------------------------------------------
+8️⃣ TESTING SISTEM
+-----------------------------------------------------------
+
+Untuk memastikan semuanya bekerja:
+
+1️⃣ Jalankan pipeline Jenkins manual.
+2️⃣ Lihat log di konsol Jenkins.
+3️⃣ Jika sukses, file log `monitorTeman.log` akan muncul di workspace.
+4️⃣ Coba lakukan SSH login gagal ke server → pastikan WA menerima notifikasi.
+5️⃣ Pastikan tidak ada dua proses Python monitor berjalan:
+    ps aux | grep monitorTeman.py
+
+Jika ada proses ganda, periksa file lock di:
+    /tmp/ssh_monitor_teman.lock
+
+-----------------------------------------------------------
+9️⃣ JIKA INGIN MENAMBAH BOT BARU
+-----------------------------------------------------------
+
+Ulangi langkah yang sama, tetapi gunakan nilai unik untuk:
+- Nama bot (BOT_NAME)
+- Nama file Python
+- Nama log dan pid file
+- Nama lock file (/tmp/ssh_monitor_<nama>.lock)
+
+Contoh:
+  BOT_NAME = "BotGreen"
+  SCRIPT_FILE = "monitorGreen.py"
+  LOG_FILE = "monitorGreen.log"
+  PID_FILE = "monitorGreen.pid"
+  LOCK_FILE = "/tmp/ssh_monitor_green.lock"
+
+-----------------------------------------------------------
+✅ PENUTUP
+-----------------------------------------------------------
+
+Dengan mengikuti petunjuk di atas:
+- Temanmu bisa menjalankan bot sendiri tanpa bentrok dengan bot Fajrikun.
+- Setiap bot punya identitas, log, dan kunci proses masing-masing.
+- Semua bisa berjalan paralel di server yang sama tanpa saling ganggu.
+
+===========================================================
+📌 Akhir dari Instruksi
+===========================================================
